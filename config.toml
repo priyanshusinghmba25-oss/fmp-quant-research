@@ -1,9 +1,0 @@
-[theme]
-base = "dark"
-primaryColor = "#39D0B2"
-backgroundColor = "#081321"
-secondaryBackgroundColor = "#101F31"
-textColor = "#EDF4FB"
-
-[server]
-headless = true
