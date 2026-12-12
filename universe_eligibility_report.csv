@@ -1,0 +1,6 @@
+Ticker,Valid_Observations,Missing_Observations,Coverage_Ratio,Eligible_Primary_Sample,Eligibility_Reason
+DEMOALPHA,983,0,1.0,True,Synthetic demo record
+DEMOBETA,983,0,1.0,True,Synthetic demo record
+DEMOGAMMA,983,0,1.0,True,Synthetic demo record
+DEMODELT,983,0,1.0,True,Synthetic demo record
+DEMOEPS,983,0,1.0,True,Synthetic demo record
