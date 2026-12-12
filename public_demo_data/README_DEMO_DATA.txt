@@ -1,0 +1,1 @@
+PUBLIC DEMO DATA — SYNTHETIC ONLY\nAll observations, tickers, returns, metrics, regimes and statistical values in this folder are artificial.\nThey are generated deterministically by app.py for interface demonstration only.\nThey are NOT NSE data, are NOT the user's audited research outputs, and must NOT be cited as research findings.\n
