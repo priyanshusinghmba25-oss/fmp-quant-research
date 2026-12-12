@@ -6,29 +6,14 @@ import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
 
-# FMP Quant Research Platform V15
-# Public demo mode with synthetic data and separate local audited-research mode.
-# V4 engine and audited source files remain unchanged.
+# FMP Quant Research Platform V16 — PUBLIC DEPLOYMENT BUILD
+# Public-only release: synthetic demonstration datasets; no local audited data access.
+# The private audited-research workflow remains in the user's separate V15 local build.
+# V4 engine, audited CSVs and calculations are not included or modified.
 st.set_page_config(page_title="FMP Quant Research | Research Platform", page_icon="📊", layout="wide", initial_sidebar_state="expanded")
 
 BASE = Path(__file__).resolve().parent
-ANALYSIS = BASE / "05_Corrected_Analysis_Outputs"
-AUDIT = BASE / "06_Audit_and_Quality_Reports"
-STOCK = BASE / "08_Stock_Attribution_Data"
-
-RETURN_FILES = {
-    "5 bps": ANALYSIS / "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
-    "10 bps": ANALYSIS / "TRI_Aligned_Daily_Returns_10bps.csv",
-    "20 bps": ANALYSIS / "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
-    "30 bps": ANALYSIS / "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
-}
-# Preserve the exact filename used by the user's working V9 application.
-RETURN_FILES["10 bps"] = ANALYSIS / "TRI_Aligned_Daily_Returns_10bps.csv"
-METRICS_FILE = ANALYSIS / "Corrected_Cost_Sensitivity_Metrics.csv"
-HOLM_CANDIDATES = [ANALYSIS / "Holm_Tests_10bps.csv", ANALYSIS / "FMP_V4_Corrected_Holm_Tests_10bps.csv"]
-REGIME_FILE = AUDIT / "FMP_V4_Market_Regime_Analysis_10bps.csv"
-STOCK_SUMMARY_FILE = STOCK / "stock_level_strategy_summary_10bps.csv"
-STOCK_DAILY_FILE = STOCK / "stock_level_daily_returns_10bps.csv.gz"
+DEMO_DIR = BASE / "public_demo_data"
 
 SERIES = {
     "EMA 20/50": "EMA_20_50",
@@ -47,9 +32,8 @@ PERIODS = {"Full sample": "Full", "Development": "Development", "Out-of-sample":
 PERIOD_DATES = {"Full sample": (None, None), "Development": (None, "2025-06-11"), "Out-of-sample": ("2025-06-12", None)}
 
 
-# --------------------------- V15 public demo data layer ---------------------------
-# Demo data are synthetic and generated locally. They are not NSE data or research findings.
-DEMO_DIR = BASE / "public_demo_data"
+# --------------------------- V16 public-only synthetic data layer ---------------------------
+# These files are generated from deterministic artificial observations. No audited files are read.
 
 def build_public_demo_data():
     """Create deterministic synthetic CSVs with the same schemas used by the workspaces."""
@@ -196,32 +180,31 @@ def build_public_demo_data():
         encoding="utf-8"
     )
 
-# Select the data environment before resolving any input files.
-if "fmp_data_mode" not in st.session_state:
-    st.session_state.fmp_data_mode = "Public demo (synthetic)"
-data_mode = st.sidebar.radio(
-    "DATA ENVIRONMENT",
-    ["Public demo (synthetic)", "Audited research (local files)"],
-    index=0 if st.session_state.fmp_data_mode == "Public demo (synthetic)" else 1,
-    key="fmp_data_mode"
-)
-IS_DEMO = data_mode == "Public demo (synthetic)"
-if IS_DEMO:
+# Public deployment is intentionally locked to synthetic data.
+# There is no UI control or code path to select local audited research files.
+IS_DEMO = True
+DATA_MODE_LABEL = "Public demo (synthetic)"
+ANALYSIS = DEMO_DIR
+AUDIT = DEMO_DIR
+STOCK = DEMO_DIR
+RETURN_FILES = {
+    "5 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
+    "10 bps": DEMO_DIR / "TRI_Aligned_Daily_Returns_10bps.csv",
+    "20 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
+    "30 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
+}
+METRICS_FILE = DEMO_DIR / "Corrected_Cost_Sensitivity_Metrics.csv"
+HOLM_CANDIDATES = [DEMO_DIR / "FMP_V4_Corrected_Holm_Tests_10bps.csv"]
+REGIME_FILE = DEMO_DIR / "FMP_V4_Market_Regime_Analysis_10bps.csv"
+STOCK_SUMMARY_FILE = DEMO_DIR / "stock_level_strategy_summary_10bps.csv"
+STOCK_DAILY_FILE = DEMO_DIR / "stock_level_daily_returns_10bps.csv.gz"
+
+# Regenerate only if the synthetic package is incomplete; normal reruns are read-only.
+_DEMO_REQUIRED = [*RETURN_FILES.values(), METRICS_FILE, REGIME_FILE,
+                  HOLM_CANDIDATES[0], STOCK_SUMMARY_FILE, STOCK_DAILY_FILE,
+                  DEMO_DIR / "universe_eligibility_report.csv"]
+if not all(path.is_file() for path in _DEMO_REQUIRED):
     build_public_demo_data()
-    ANALYSIS = DEMO_DIR
-    AUDIT = DEMO_DIR
-    STOCK = DEMO_DIR
-    RETURN_FILES = {
-        "5 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
-        "10 bps": DEMO_DIR / "TRI_Aligned_Daily_Returns_10bps.csv",
-        "20 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
-        "30 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
-    }
-    METRICS_FILE = DEMO_DIR / "Corrected_Cost_Sensitivity_Metrics.csv"
-    HOLM_CANDIDATES = [DEMO_DIR / "FMP_V4_Corrected_Holm_Tests_10bps.csv"]
-    REGIME_FILE = DEMO_DIR / "FMP_V4_Market_Regime_Analysis_10bps.csv"
-    STOCK_SUMMARY_FILE = DEMO_DIR / "stock_level_strategy_summary_10bps.csv"
-    STOCK_DAILY_FILE = DEMO_DIR / "stock_level_daily_returns_10bps.csv.gz"
 
 
 # --------------------------- Theme ---------------------------
@@ -372,23 +355,19 @@ def chart_guide(text):
 def metric_help(label, text):
     st.caption(f"**{label}:** {text}")
 
-# --------------------------- Load audited inputs ---------------------------
-missing=[]
-for label,path in RETURN_FILES.items():
-    if not path.exists(): missing.append(f"{label}: {path.relative_to(BASE)}")
-for label,path in [("Corrected metrics",METRICS_FILE),("Market regimes",REGIME_FILE)]:
-    if not path.exists(): missing.append(f"{label}: {path.relative_to(BASE)}")
-if missing:
-    st.error("Some required audited files are missing. Keep the original project folder structure.")
-    for item in missing: st.write(f"- {item}")
+# --------------------------- Load public synthetic inputs ---------------------------
+missing_demo = [p.name for p in _DEMO_REQUIRED if not p.is_file()]
+if missing_demo:
+    st.error("The synthetic demo package could not be prepared. Missing: " + ", ".join(missing_demo))
     st.stop()
 
-metrics=load_optional(METRICS_FILE,"corrected metrics")
-regime=load_optional(REGIME_FILE,"market-regime analysis")
-holm_path=first_existing(HOLM_CANDIDATES)
-holm=load_optional(holm_path,"Holm statistical tests")
-stock_summary=load_optional(STOCK_SUMMARY_FILE,"stock-level summary")
-stock_daily=load_optional(STOCK_DAILY_FILE,"stock-level daily returns")
+metrics = load_optional(METRICS_FILE, "synthetic demo metrics")
+regime = load_optional(REGIME_FILE, "synthetic demo regime illustration")
+holm_path = first_existing(HOLM_CANDIDATES)
+holm = load_optional(holm_path, "synthetic demo statistical illustration")
+stock_summary = load_optional(STOCK_SUMMARY_FILE, "synthetic demo stock summary")
+stock_daily = load_optional(STOCK_DAILY_FILE, "synthetic demo stock daily returns")
+
 
 # --------------------------- Product home / public entry point ---------------------------
 if "fmp_entered_workspace" not in st.session_state:
@@ -404,7 +383,7 @@ if not st.session_state.fmp_entered_workspace:
       <p>Explore systematic strategies, understand portfolio risk and learn how historical evidence supports investment research.</p>
       <div class="fmp-home-tags">
         <span class="fmp-chip">Historical strategy research</span>
-        <span class="fmp-chip">NIFTY 200 TRI benchmark</span>
+        <span class="fmp-chip">Synthetic benchmark series</span>
         <span class="fmp-chip">Transparent assumptions</span>
       </div>
     </div>
@@ -419,7 +398,7 @@ if not st.session_state.fmp_entered_workspace:
 
     home_cards = st.columns(3)
     home_content = [
-        ("01", "Compare strategies", "Examine EMA, RSI, 20-day breakout and 52-week high plus volume strategies against the NIFTY 200 TRI benchmark."),
+        ("01", "Compare strategies", "Examine EMA, RSI, 20-day breakout and 52-week high plus volume strategies against an illustrative synthetic benchmark series."),
         ("02", "Understand risk", "Explore volatility, drawdowns, historical VaR and CVaR, rolling risk and monthly return patterns."),
         ("03", "Inspect the evidence", "Review transaction-cost sensitivity, market regimes, individual-stock results and statistical tests.")
     ]
@@ -486,7 +465,7 @@ if not st.session_state.fmp_entered_workspace:
             st.session_state.fmp_entered_workspace = True
             st.rerun()
     with home_right:
-        st.caption("Opens the existing research workspaces. The V4 backtesting engine and audited CSV outputs are not modified.")
+        st.caption("Opens the public research workspaces, which use generated synthetic examples only. This public build does not load the private V4 audited research files.")
 
     st.markdown("---")
     st.caption("FMP Quant Research · Educational quantitative research interface · Historical data and methodology should be reviewed before drawing conclusions.")
@@ -498,20 +477,17 @@ with st.sidebar:
         st.rerun()
 
 with st.sidebar:
-    if IS_DEMO:
-        st.warning("Synthetic demo data only")
-    else:
-        st.info("Local audited research files selected. Do not publish this mode until data rights are confirmed.")
+    st.warning("Synthetic demo data only")
     st.markdown("### RESEARCH CONTROLS")
     cost_label=st.selectbox("Transaction cost",list(RETURN_FILES.keys()),index=1)
     period_label=st.selectbox("Evaluation window",list(PERIODS.keys()),index=0)
     default_strats=STRATEGIES+["NIFTY 200 TRI"]
     selected_names=st.multiselect("Display series",list(SERIES.keys()),default=default_strats)
     st.markdown("---")
-    st.caption("AUDITED DATA CONFIGURATION")
+    st.caption("PUBLIC DEMO CONFIGURATION")
     st.markdown(f"<div class='fmp-chip'>Cost assumption · <b>{cost_label}</b></div>",unsafe_allow_html=True)
     st.markdown(f"<div class='fmp-chip'>Window · <b>{period_label}</b></div>",unsafe_allow_html=True)
-    st.caption("The dashboard reads saved V4 outputs. It does not rerun the backtest.")
+    st.caption("This public build reads generated synthetic demo files only; it does not load audited V4 outputs or run the V4 backtesting engine.")
 
 returns=read_csv_cached(str(RETURN_FILES[cost_label]))
 returns["Date"]=pd.to_datetime(returns["Date"])
@@ -540,6 +516,9 @@ with st.expander("Metric glossary · understand the numbers", expanded=False):
     for term, full_name, definition in METRIC_GLOSSARY:
         st.markdown(f"**{term} — {full_name}**")
         st.write(definition)
+
+# Persistent disclosure: every workspace and downloadable dataset is synthetic.
+st.warning("PUBLIC DEMO ONLY — all tickers, returns, performance metrics, risk statistics, regime labels and statistical-test values are synthetic illustrations. They are not NSE data, audited findings, or investment research results.")
 
 # Sidebar-driven page navigation; this avoids overcrowded horizontal tabs.
 page=st.radio("RESEARCH WORKSPACES",[
@@ -591,7 +570,7 @@ if page=="Executive Overview":
 # --------------------------- 2. Strategy Intelligence ---------------------------
 elif page=="Strategy Intelligence":
     st.markdown("### Strategy Intelligence")
-    st.caption("Compare systematic strategy behaviour against the NIFTY 200 TRI benchmark.")
+    st.caption("Compare systematic strategy behaviour against an illustrative synthetic benchmark series.")
     selected_strategy_names=[n for n in selected_names if n!="NIFTY 200 TRI"]
     col1,col2=st.columns(2)
     with col1:
@@ -700,7 +679,7 @@ elif page=="Risk Command Centre":
                     title=dict(text=f"{heat_name} · monthly returns",x=.02),
                     yaxis_title="Year",xaxis_title="Month"
                 )
-                st.markdown(f"<div class='fmp-note'>Common colour range across all strategies and NIFTY 200 TRI: <b>{-scale_limit:.0%} to +{scale_limit:.0%}</b>. Exact monthly returns are printed in each cell.</div>",unsafe_allow_html=True)
+                st.markdown(f"<div class='fmp-note'>Common colour range across all strategies and the synthetic benchmark: <b>{-scale_limit:.0%} to +{scale_limit:.0%}</b>. Exact monthly returns are printed in each cell.</div>",unsafe_allow_html=True)
                 show_chart(fig,320)
 
 # --------------------------- 4. Stock Intelligence ---------------------------
@@ -708,7 +687,7 @@ elif page=="Stock Intelligence":
     st.markdown("### Stock Intelligence")
     st.caption("Standalone single-stock simulations at 10 bps. These are not additive contributions to the equal-weight portfolio.")
     if stock_summary is None:
-        st.error("Stock summary is missing. Place stock_level_strategy_summary_10bps.csv in 08_Stock_Attribution_Data.")
+        st.error("Synthetic stock summary is unavailable. The public demo data package may need to be regenerated.")
     else:
         sdf=stock_summary[stock_summary["Cost_bps_one_way"]==10].copy()
         sdf["Strategy_Name"]=sdf.Strategy.replace({v:k for k,v in SERIES.items()})
@@ -809,148 +788,47 @@ elif page=="Statistical Research Lab":
         export_csv(h,"fmp_holm_statistical_tests.csv","Download statistical test results")
         st.info("Interpretation: statistical significance in the full or development sample does not establish out-of-sample robustness. Use the OOS results as a separate validation check.")
     else:
-        st.warning("Holm-adjusted statistical test CSV not found. Place FMP_V4_Corrected_Holm_Tests_10bps.csv or Holm_Tests_10bps.csv in 05_Corrected_Analysis_Outputs.")
+        st.warning("Synthetic statistical illustration is unavailable. The public demo data package may need to be regenerated.")
 
 # --------------------------- 7. Research Export & Methodology ---------------------------
 elif page=="Research Export & Methodology":
     st.markdown("### Research Export & Methodology")
-    st.markdown("#### Download current portfolio daily returns")
-    export_csv(returns,"fmp_daily_portfolio_returns.csv","Download selected daily returns")
-    st.markdown("#### Download corrected performance metrics")
-    export_csv(metric_period,"fmp_corrected_performance_metrics.csv","Download corrected metrics")
-    if regime is not None: export_csv(regime,"fmp_market_regime_analysis_10bps.csv","Download market-regime data")
-    if holm is not None: export_csv(holm,"fmp_holm_tests_10bps.csv","Download Holm test data")
-    st.markdown("#### Methodology reference")
-    learning_note("<b>Signal timing:</b> A signal is formed using information available at the completed session and is applied from the next session. This avoids assuming execution at the same close that generated the signal.")
+    st.warning("This public workspace contains synthetic demonstration data only. Do not cite its values as empirical findings.")
     st.markdown("""
-**Research universe:** current NIFTY 200 constituents, subject to the documented eligibility screen (182 eligible stocks).
+### What this public demo represents
 
-**Strategies:** EMA 20/50 crossover; RSI(14), entry below 30 and exit above 50; 20-session breakout; 52-week high proximity (within 5%) with volume at least 1.5 times the prior 20-session average.
+This workspace demonstrates the platform's interface and analytical workflow using deterministic artificial data. The demo tickers are DEMOALPHA, DEMOBETA, DEMOGAMMA, DEMODELT and DEMOEPS. The displayed return series, cost scenarios, risk measures, market-regime groupings and statistical-test values are generated examples.
 
-**Execution convention:** signals use completed-session information and positions are applied from the next session.
+**No NSE market data, user audited CSVs, V4 engine outputs or private research files are loaded by this public build.** The separate V15 local application remains the route for private audited research.
 
-**Portfolio construction:** equal weight across active signals; cash when no eligible stock has an active signal.
+### Demonstration workflow
 
-**Benchmark:** NIFTY 200 Total Returns Index (TRI). Transaction-cost scenarios: 5, 10, 20 and 30 bps one-way.
+1. Select a transaction-cost illustration (5, 10, 20 or 30 bps).
+2. Select a display period (full, development-style or out-of-sample-style window).
+3. Compare the four illustrative strategy series with the synthetic benchmark series.
+4. Explore risk, stock-level, regime and statistical-analysis interfaces.
+5. Download only the synthetic demonstration tables made available in this app.
 
-**Evaluation window:** common aligned sample 15 December 2022–10 December 2026; development through 11 June 2025; out-of-sample from 12 June 2025. Risk-free rate used in saved performance metrics: 7.19%.
+### Interpretation and limitations
+
+- Synthetic values are generated for interface demonstration, not calibrated to represent the Indian equity market.
+- The strategy labels describe the types of analysis demonstrated; the public app does not run the original V4 backtesting engine.
+- The displayed p-values and test statistics are artificial placeholders and have no inferential meaning.
+- The synthetic benchmark label is a schema placeholder, not an actual NIFTY 200 TRI time series.
+- No result is a trading signal, investment recommendation, forecast or guarantee.
+
+### Private audited research and public-release governance
+
+The audited research environment is intentionally excluded from this public build. Keep the separate V15 local app and audited research folders private. Before any audited result or NSE-derived data is published, independently confirm the exact source, retrieval terms, hosting/display rights and export/redistribution permissions. A professor's instruction to continue development does not itself establish third-party redistribution rights.
 """)
-    st.markdown("#### Research limitations to disclose")
-    st.markdown("- The universe is based on current constituents, creating survivorship/selection limitations.\n- The eligibility screen uses sample endpoint information.\n- The 52-week strategy was added after examining earlier results; disclose strategy-selection bias.\n- The Bear regime contains only 58 observations.\n- Standalone stock simulations are not portfolio P&L attribution.\n- The dashboard displays audited outputs and derived visualisations; it does not establish causal effects or guarantee future performance.")
-
-    st.markdown("---")
-    st.markdown("### Research transparency & data governance")
-    st.caption("This section documents what the current research package supports, what has been independently reconciled, and what still requires confirmation before public distribution.")
-
-    with st.expander("1. Data provenance and coverage", expanded=True):
-        st.markdown("""
-**Research universe:** NIFTY 200 historical constituent data, screened to 182 eligible stocks; 18 stocks were excluded by the documented eligibility screen.
-
-**Underlying collection window:** 10 December 2021–10 December 2026, as recorded in the project data-collection and audit materials.
-
-**Common evaluation window:** 15 December 2022–10 December 2026, after the common warm-up/alignment procedure; 983 aligned observations.
-
-**Benchmark:** NIFTY 200 Total Returns Index (TRI).
-
-**Source-file traceability:** The project submission package contains the combined NIFTY 200 historical TRI input and the derived/audited return datasets. The exact upstream market-data vendor, retrieval timestamp, redistribution rights and licence terms must be confirmed from the original data-source records before public deployment. This dashboard does not infer or invent those details.
-""")
-        st.markdown("<div class='fmp-note'><b>Public-release action:</b> add the exact provider name, source URL or terminal/database reference, retrieval date, and applicable data-use/redistribution terms to the project’s source register. Do not publish raw market data unless its licence permits redistribution.</div>", unsafe_allow_html=True)
-
-    with st.expander("2. Eligibility and data-quality checks"):
-        st.markdown("""
-The final reproducibility audit records 1,236 dates, 182 eligible stocks and 18 excluded stocks. The universe-eligibility report contains one row for each of the 200 tickers and records valid/missing observations, coverage, endpoint presence and the eligibility reason.
-
-Eligibility is based on full-sample endpoint availability and permits at most one isolated missing observation. The 360ONE.NS row in the supplied eligibility report records 1,235 valid observations and one missing observation. The eligibility rule and any treatment/imputation of that observation should be disclosed when presenting results.
-
-**Important:** Eligibility is not a neutral pre-selection. Requiring current/full-period coverage can exclude delisted, newly listed or incomplete securities and creates survivorship/selection bias.
-""")
-        elig_candidates = [
-            AUDIT / "universe_eligibility_report.csv",
-            AUDIT / "Universe_Eligibility_Report.csv",
-            BASE / "universe_eligibility_report.csv",
-            BASE / "FMP_V4_Repro_Audit_10bps" / "universe_eligibility_report.csv",
-        ]
-        elig_path = next((p for p in elig_candidates if p.exists()), None)
-        if elig_path:
-            try:
-                elig_df = pd.read_csv(elig_path)
-                st.caption(f"Eligibility report detected: {elig_path.name} · {len(elig_df):,} ticker records")
-                cols = [c for c in ["Ticker","Valid_Observations","Missing_Observations","Coverage_Ratio","Eligible_Primary_Sample","Eligibility_Reason"] if c in elig_df.columns]
-                if cols:
-                    st.dataframe(elig_df[cols].head(12), width="stretch", hide_index=True)
-                export_csv(elig_df, "fmp_universe_eligibility_report.csv", "Download eligibility report")
-            except Exception as exc:
-                st.warning(f"Eligibility report exists but could not be read: {exc}")
-        else:
-            st.warning("Universe-eligibility CSV was not found in the expected audit locations. The summary above reflects the final audit note; place the report in 06_Audit_and_Quality_Reports to display and export it here.")
-
-    with st.expander("3. Backtest protocol and reproducibility"):
-        st.markdown("""
-| Item | Documented protocol |
-|---|---|
-| Strategies | EMA 20/50; RSI(14) entry below 30 / exit above 50; 20-session breakout; 52-week high proximity within 5% plus volume ≥1.5× prior 20-session average |
-| Signal timing | Signal uses completed-session information; execution is shifted to the next session |
-| Portfolio construction | Equal weight across active signals; cash when no eligible signal is active |
-| Benchmark | NIFTY 200 TRI |
-| Risk-free rate | 7.19% annual rate in saved performance metrics |
-| Common sample | 15-Dec-2022 to 10-Dec-2026; 983 observations |
-| Development | 613 observations through 11-Jun-2025 |
-| Out-of-sample | 370 observations from 12-Jun-2025 |
-| Cost scenarios | 5, 10, 20 and 30 bps one-way in the dashboard inputs |
-
-The dashboard reads saved V4 outputs and derives presentation-level summaries/visualisations. It does not rerun the V4 engine or rewrite audited source files.
-""")
-        st.caption("Reproducibility requires retaining the exact input data, engine version, configuration, output files and audit notes together. Keep the V4 engine and audited data read-only.")
-
-    with st.expander("4. Independent audit status and reconciliation"):
-        st.markdown("""
-**10 bps baseline:** The final reproducibility audit independently reran the raw V4 engine at 10 bps and reconciled the corrected 983-date strategy/TRI-aligned return series, corrected performance metrics and corrected Holm-adjusted statistical tests.
-
-**Documented alignment correction:** The original common-date aligned file omitted the stock-only session return from 15-Jan-2026. The corrected 16-Jan-2026 common-date return compounds the 15-Jan and 16-Jan stock returns. This affected one date; the maximum difference was 0.00014255 (approximately 1.43 bps) for the 52-week-high + volume strategy. TRI alignment was already correct.
-
-**Cost-scenario qualification:** The final audit note explicitly states that the 5, 20 and 30 bps sensitivity scenarios had not yet been independently rerun and reconciled in that audit. Therefore, do not describe all four cost scenarios as independently audited. The 10 bps baseline is the independently reconciled baseline documented in the final audit note.
-""")
-        audit_readme = AUDIT / "README_Final_Audit.txt"
-        if audit_readme.exists():
-            st.markdown("<div class='fmp-note'><b>Audit file detected:</b> Final audit README found in 06_Audit_and_Quality_Reports.</div>", unsafe_allow_html=True)
-        else:
-            st.warning("Final audit README not detected at the expected location. Keep the final audit note with the submitted package for a complete audit trail.")
-
-    with st.expander("5. Statistical interpretation and limitations"):
-        st.markdown("""
-- Development-period performance is model-development evidence, not independent validation.
-- Out-of-sample performance is reported separately and should not be merged with development results when assessing robustness.
-- Newey-West HAC inference in the final 10 bps audit uses 5 lags; Holm adjustment addresses multiple testing within the specified test family.
-- Statistical significance does not establish economic significance, causal effectiveness or future profitability.
-- The fourth strategy was added after earlier results had been examined; strategy-selection/data-mining bias should be disclosed.
-- The current-constituent universe and endpoint-based eligibility create survivorship/selection limitations.
-- Transaction costs are simplified assumptions and may not capture market impact, taxes, slippage, liquidity constraints or all brokerage/exchange charges.
-- Standalone stock simulations are not portfolio P&L attribution.
-- Historical results are not live trading results, investment recommendations or guarantees.
-""")
-
-    with st.expander("6. Public-release checklist"):
-        st.markdown("""
-Before making the platform publicly accessible, complete and document:
-""")
-        release_items = [
-            "Confirm the exact market-data provider/source and retrieval dates.",
-            "Verify redistribution/licensing rights for raw data and derived datasets.",
-            "Reconcile the 5, 20 and 30 bps scenarios independently or label their audit status clearly.",
-            "Retain the V4 engine version, configuration, audit notes and source files in a versioned archive.",
-            "Document missing-value handling, zero-volume observations and any imputation rules in the final report.",
-            "Publish the methodology, limitations and non-advisory disclaimer alongside the platform.",
-            "Test the deployed app with a clean environment and confirm that no local-only paths or private files are exposed.",
-        ]
-        for item in release_items:
-            st.markdown(f"- [ ] {item}")
-    st.markdown("#### Data package status")
-    if IS_DEMO:
-        st.caption("The files listed below are generated synthetic demo files, not audited research datasets.")
+    st.markdown("#### Synthetic demo data package status")
+    st.caption("Every file below is generated by this application from artificial observations. No audited data files are included.")
     status_rows=[]
-    for label,path in [("5 bps daily returns",RETURN_FILES["5 bps"]),("10 bps daily returns",RETURN_FILES["10 bps"]),("20 bps daily returns",RETURN_FILES["20 bps"]),("30 bps daily returns",RETURN_FILES["30 bps"]),("Corrected metrics",METRICS_FILE),("Market regime data",REGIME_FILE),("Stock summary",STOCK_SUMMARY_FILE),("Stock daily returns",STOCK_DAILY_FILE)]:
+    for label,path in [("5 bps synthetic daily returns",RETURN_FILES["5 bps"]),("10 bps synthetic daily returns",RETURN_FILES["10 bps"]),("20 bps synthetic daily returns",RETURN_FILES["20 bps"]),("30 bps synthetic daily returns",RETURN_FILES["30 bps"]),("Synthetic metrics",METRICS_FILE),("Synthetic regime illustration",REGIME_FILE),("Synthetic stock summary",STOCK_SUMMARY_FILE),("Synthetic stock daily returns",STOCK_DAILY_FILE)]:
         status_rows.append({"Dataset":label,"Status":"Available" if path.exists() else "Missing","Size (MB)":round(path.stat().st_size/1e6,2) if path.exists() else None})
     st.dataframe(pd.DataFrame(status_rows),width="stretch",hide_index=True)
+    if metrics is not None:
+        export_csv(metrics, "fmp_synthetic_demo_metrics.csv", "Download synthetic demo metrics")
 
 st.markdown("---")
-st.caption("FMP Quant Research Platform V15 · Separate public synthetic demo and local audited-research environment · V4 engine and audited source files remain unchanged.")
+st.caption("FMP Quant Research Platform V16 · Public synthetic-only deployment build · Private audited research remains separate.")

@@ -1,14 +1,10 @@
-folder,filename,role,required_for_app,public_release_status
-05_Corrected_Analysis_Outputs,TRI_Aligned_Daily_Returns_10bps.csv,10 bps daily strategy and benchmark returns,Yes,Licence review required
-05_Corrected_Analysis_Outputs,Corrected_TRI_Aligned_Daily_Returns_5bps.csv,5 bps daily returns,Yes for 5 bps view,Licence review required
-05_Corrected_Analysis_Outputs,Corrected_TRI_Aligned_Daily_Returns_20bps.csv,20 bps daily returns,Yes for 20 bps view,Licence review required
-05_Corrected_Analysis_Outputs,Corrected_TRI_Aligned_Daily_Returns_30bps.csv,30 bps daily returns,Yes for 30 bps view,Licence review required
-05_Corrected_Analysis_Outputs,Corrected_Cost_Sensitivity_Metrics.csv,Corrected cost sensitivity metrics,Yes,Licence review required
-05_Corrected_Analysis_Outputs,FMP_V4_Corrected_Holm_Tests_10bps.csv,Corrected Holm statistical tests,Optional if Holm_Tests_10bps.csv is present,Licence review required
-05_Corrected_Analysis_Outputs,Holm_Tests_10bps.csv,Holm statistical tests alternate filename,Optional,Licence review required
-06_Audit_and_Quality_Reports,FMP_V4_Market_Regime_Analysis_10bps.csv,Market regime results,Optional,Licence review required
-06_Audit_and_Quality_Reports,README_Final_Audit.txt,Final audit note,Recommended,Review before publication
-06_Audit_and_Quality_Reports,universe_eligibility_report.csv,Eligibility audit report,Optional,Review before publication
-06_Audit_and_Quality_Reports,Universe_Eligibility_Report.csv,Eligibility audit report alternate filename,Optional,Review before publication
-08_Stock_Attribution_Data,stock_level_strategy_summary_10bps.csv,Stock-level summary and rankings,Yes for Stock Intelligence,Licence review required
-08_Stock_Attribution_Data,stock_level_daily_returns_10bps.csv.gz,Stock-level daily simulation data,Optional for stock-level charts,Licence review required
+file,classification,source,public_release_status,notes
+app.py,application,generated V16 source,include,Public-only synthetic demo entrypoint
+requirements.txt,dependencies,Python package declarations,include,Install in clean environment
+.streamlit/config.toml,configuration,application theme and server settings,include,No secrets or credentials
+public_demo_data/,synthetic data,generated deterministically by app.py,generated at runtime,Artificial demonstration data only; not NSE or audited results
+05_Corrected_Analysis_Outputs/,private audited data,local project folder,exclude,Not part of public deployment package
+06_Audit_and_Quality_Reports/,private audit materials,local project folder,exclude,Not part of public deployment package
+08_Stock_Attribution_Data/,private audited stock data,local project folder,exclude,Not part of public deployment package
+V4 engine and raw NSE inputs,private research assets,local project folder,exclude,Do not commit to public deployment repository
+.streamlit/secrets.toml,secret configuration,user-managed credentials,exclude,Never commit credentials or tokens
