@@ -46,6 +46,184 @@ COLORS = {
 PERIODS = {"Full sample": "Full", "Development": "Development", "Out-of-sample": "OOS"}
 PERIOD_DATES = {"Full sample": (None, None), "Development": (None, "2025-06-11"), "Out-of-sample": ("2025-06-12", None)}
 
+
+# --------------------------- V15 public demo data layer ---------------------------
+# Demo data are synthetic and generated locally. They are not NSE data or research findings.
+DEMO_DIR = BASE / "public_demo_data"
+
+def build_public_demo_data():
+    """Create deterministic synthetic CSVs with the same schemas used by the workspaces."""
+    DEMO_DIR.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(20261212)
+    dates = pd.bdate_range("2022-12-15", periods=983)
+    series_keys = list(SERIES.values())
+    strategy_mu = {
+        "EMA_20_50": 0.00042, "RSI_14_30_50": 0.00034,
+        "BREAKOUT_20_20": 0.00038, "HIGH_52W_VOLUME_1_5": 0.00029,
+        "NIFTY_200_TRI": 0.00031
+    }
+    base_returns = {}
+    for key in series_keys:
+        noise = rng.normal(0, 0.009 if key != "NIFTY_200_TRI" else 0.008, len(dates))
+        base_returns[key] = np.clip(strategy_mu[key] + noise, -0.075, 0.075)
+    base_df = pd.DataFrame({"Date": dates, **base_returns})
+
+    # Daily return files for the four illustrative cost assumptions.
+    cost_drag = {"5 bps": 0.000025, "10 bps": 0.00005, "20 bps": 0.00010, "30 bps": 0.00015}
+    return_names = {
+        "5 bps": "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
+        "10 bps": "TRI_Aligned_Daily_Returns_10bps.csv",
+        "20 bps": "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
+        "30 bps": "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
+    }
+    for label, filename in return_names.items():
+        demo = base_df.copy()
+        for key in series_keys[:-1]:
+            demo[key] = demo[key] - cost_drag[label]
+        demo.to_csv(DEMO_DIR / filename, index=False)
+
+    # Metrics for all cost/period/series combinations.
+    metrics_rows = []
+    period_masks = {
+        "Full": np.ones(len(dates), dtype=bool),
+        "Development": (dates <= pd.Timestamp("2025-06-11")),
+        "OOS": (dates >= pd.Timestamp("2025-06-12")),
+    }
+    for cost, filename in return_names.items():
+        daily = pd.read_csv(DEMO_DIR / filename)
+        for period, mask in period_masks.items():
+            part = daily.loc[mask]
+            for key in series_keys:
+                r = part[key].astype(float)
+                wealth = (1 + r).cumprod()
+                years = max(len(r) / 252, 1/252)
+                total = float(wealth.iloc[-1] - 1) if len(wealth) else 0.0
+                cagr = float(wealth.iloc[-1] ** (1 / years) - 1) if len(wealth) else 0.0
+                vol = float(r.std() * np.sqrt(252)) if len(r) > 1 else 0.0
+                sharpe = float((r.mean() * 252 - 0.0719) / vol) if vol else 0.0
+                dd = float((wealth / wealth.cummax() - 1).min()) if len(wealth) else 0.0
+                metrics_rows.append({
+                    "Cost": cost.replace(" ", ""), "Period": period, "Series": key,
+                    "Observations": len(r), "Total_Return": total, "CAGR": cagr,
+                    "Annualized_Volatility": vol, "Sharpe_RF_7.19": sharpe,
+                    "Max_Drawdown": dd, "Historical_VaR_95_Daily": float(r.quantile(.05)),
+                    "Historical_CVaR_95_Daily": float(r[r <= r.quantile(.05)].mean()),
+                    "Positive_Days_Pct": float((r > 0).mean())
+                })
+    pd.DataFrame(metrics_rows).to_csv(DEMO_DIR / "Corrected_Cost_Sensitivity_Metrics.csv", index=False)
+
+    # Illustrative market regime summaries.
+    regime_rows = []
+    for key in series_keys:
+        for regime_name, mask in [
+            ("Bull", np.arange(len(dates)) % 3 == 0),
+            ("Sideways", np.arange(len(dates)) % 3 == 1),
+            ("Bear", np.arange(len(dates)) % 3 == 2)
+        ]:
+            r = base_df.loc[mask, key]
+            vol = float(r.std() * np.sqrt(252)) if len(r) > 1 else 0.0
+            regime_rows.append({
+                "Strategy": key, "Regime": regime_name,
+                "Annualised_Arithmetic_Return": float(r.mean() * 252),
+                "Annualised_Volatility": vol,
+                "Sharpe_Ratio": float((r.mean() * 252 - .0719) / vol) if vol else 0.0,
+                "Observations": len(r)
+            })
+    pd.DataFrame(regime_rows).to_csv(DEMO_DIR / "FMP_V4_Market_Regime_Analysis_10bps.csv", index=False)
+
+    # Illustrative statistical-test table; p-values are generated placeholders, not inferential results.
+    holm_rows = []
+    demo_p = [0.018, 0.11, 0.24, 0.39]
+    for period in ["Full", "Development", "OOS"]:
+        for i, key in enumerate(series_keys[:-1]):
+            raw_p = min(0.99, demo_p[i] + (0.25 if period == "OOS" else 0.0))
+            adjusted = min(1.0, raw_p * (4 - i))
+            holm_rows.append({
+                "Strategy": key, "Period": period,
+                "Significant_5pct": bool(adjusted < .05),
+                "Observations": int(period_masks[period].sum()),
+                "Mean_Daily_Excess_vs_TRI": float(base_df[key].mean() - base_df["NIFTY_200_TRI"].mean()),
+                "Newey_West_t": float((i + 1) / 2), "Raw_p": raw_p,
+                "Holm_Adjusted_p": adjusted
+            })
+    pd.DataFrame(holm_rows).to_csv(DEMO_DIR / "FMP_V4_Corrected_Holm_Tests_10bps.csv", index=False)
+
+    # Synthetic standalone-stock summaries and daily series.
+    tickers = ["DEMOALPHA", "DEMOBETA", "DEMOGAMMA", "DEMODELT", "DEMOEPS"]
+    summary_rows, daily_rows = [], []
+    for ticker_i, ticker in enumerate(tickers):
+        for strat_i, key in enumerate(series_keys[:-1]):
+            stock_r = np.clip(base_returns[key] + rng.normal(0, .003, len(dates)), -.09, .09)
+            for period, mask in period_masks.items():
+                rr = stock_r[mask]
+                wealth = np.cumprod(1 + rr)
+                years = max(len(rr) / 252, 1/252)
+                cagr = float(wealth[-1] ** (1/years) - 1) if len(wealth) else 0.0
+                vol = float(np.std(rr, ddof=1) * np.sqrt(252)) if len(rr) > 1 else 0.0
+                sharpe = float((np.mean(rr) * 252 - .0719) / vol) if vol else 0.0
+                dd = float(np.min(wealth / np.maximum.accumulate(wealth) - 1)) if len(wealth) else 0.0
+                summary_rows.append({
+                    "Ticker": ticker, "Strategy": key, "Cost_bps_one_way": 10,
+                    f"Strategy_{period}_CAGR": cagr,
+                    f"Strategy_{period}_Sharpe": sharpe,
+                    f"Strategy_{period}_Max_Drawdown": dd,
+                    f"Strategy_{period}_Annualised_Volatility": vol,
+                    f"Strategy_{period}_Sortino": sharpe * 1.1,
+                    "Market_Exposure": float(.45 + .08 * ((ticker_i + strat_i) % 4))
+                })
+            buyhold = np.clip(rng.normal(.0003, .012, len(dates)), -.09, .09)
+            for j, dt in enumerate(dates):
+                daily_rows.append({
+                    "Ticker": ticker, "Strategy": key, "Date": dt,
+                    "Strategy_Return": stock_r[j], "BuyHold_Return": buyhold[j]
+                })
+    pd.DataFrame(summary_rows).to_csv(DEMO_DIR / "stock_level_strategy_summary_10bps.csv", index=False)
+    pd.DataFrame(daily_rows).to_csv(DEMO_DIR / "stock_level_daily_returns_10bps.csv.gz", index=False, compression="gzip")
+
+    # Minimal synthetic eligibility report for the transparency workspace.
+    pd.DataFrame({
+        "Ticker": tickers, "Valid_Observations": [983] * len(tickers),
+        "Missing_Observations": [0] * len(tickers), "Coverage_Ratio": [1.0] * len(tickers),
+        "Eligible_Primary_Sample": [True] * len(tickers),
+        "Eligibility_Reason": ["Synthetic demo record"] * len(tickers)
+    }).to_csv(DEMO_DIR / "universe_eligibility_report.csv", index=False)
+
+    (DEMO_DIR / "README_DEMO_DATA.txt").write_text(
+        "PUBLIC DEMO DATA — SYNTHETIC ONLY\\n"
+        "All observations, tickers, returns, metrics, regimes and statistical values in this folder are artificial.\\n"
+        "They are generated deterministically by app.py for interface demonstration only.\\n"
+        "They are NOT NSE data, are NOT the user's audited research outputs, and must NOT be cited as research findings.\\n",
+        encoding="utf-8"
+    )
+
+# Select the data environment before resolving any input files.
+if "fmp_data_mode" not in st.session_state:
+    st.session_state.fmp_data_mode = "Public demo (synthetic)"
+data_mode = st.sidebar.radio(
+    "DATA ENVIRONMENT",
+    ["Public demo (synthetic)", "Audited research (local files)"],
+    index=0 if st.session_state.fmp_data_mode == "Public demo (synthetic)" else 1,
+    key="fmp_data_mode"
+)
+IS_DEMO = data_mode == "Public demo (synthetic)"
+if IS_DEMO:
+    build_public_demo_data()
+    ANALYSIS = DEMO_DIR
+    AUDIT = DEMO_DIR
+    STOCK = DEMO_DIR
+    RETURN_FILES = {
+        "5 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
+        "10 bps": DEMO_DIR / "TRI_Aligned_Daily_Returns_10bps.csv",
+        "20 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
+        "30 bps": DEMO_DIR / "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
+    }
+    METRICS_FILE = DEMO_DIR / "Corrected_Cost_Sensitivity_Metrics.csv"
+    HOLM_CANDIDATES = [DEMO_DIR / "FMP_V4_Corrected_Holm_Tests_10bps.csv"]
+    REGIME_FILE = DEMO_DIR / "FMP_V4_Market_Regime_Analysis_10bps.csv"
+    STOCK_SUMMARY_FILE = DEMO_DIR / "stock_level_strategy_summary_10bps.csv"
+    STOCK_DAILY_FILE = DEMO_DIR / "stock_level_daily_returns_10bps.csv.gz"
+
+
 # --------------------------- Theme ---------------------------
 st.markdown(r"""
 <style>
@@ -217,6 +395,8 @@ if "fmp_entered_workspace" not in st.session_state:
     st.session_state.fmp_entered_workspace = False
 
 if not st.session_state.fmp_entered_workspace:
+    if IS_DEMO:
+        st.warning("PUBLIC DEMO MODE — all displayed data are synthetic examples. They are not NSE data, audited project results or investment research findings.")
     st.markdown("""
     <div class="fmp-hero fmp-home-hero">
       <div class="fmp-eyebrow">QUANTITATIVE RESEARCH & ANALYTICS</div>
@@ -318,6 +498,10 @@ with st.sidebar:
         st.rerun()
 
 with st.sidebar:
+    if IS_DEMO:
+        st.warning("Synthetic demo data only")
+    else:
+        st.info("Local audited research files selected. Do not publish this mode until data rights are confirmed.")
     st.markdown("### RESEARCH CONTROLS")
     cost_label=st.selectbox("Transaction cost",list(RETURN_FILES.keys()),index=1)
     period_label=st.selectbox("Evaluation window",list(PERIODS.keys()),index=0)
@@ -346,6 +530,8 @@ st.markdown("""
  <p>Systematic strategy evaluation · Portfolio risk · Stock-level research · Statistical validation</p>
 </div>
 """,unsafe_allow_html=True)
+if IS_DEMO:
+    st.warning("DEMO DATA — Synthetic tickers, returns, metrics and statistical values are generated for interface testing only. Do not interpret or cite them as actual findings.")
 st.markdown(f"<div class='fmp-strip'><span class='fmp-chip'>Window: <b>{period_label}</b></span><span class='fmp-chip'>Transaction cost: <b>{cost_label}</b></span><span class='fmp-chip'>Observations: <b>{len(returns):,}</b></span><span class='fmp-chip'>Benchmark: <b>NIFTY 200 TRI</b></span></div>",unsafe_allow_html=True)
 
 
@@ -759,10 +945,12 @@ Before making the platform publicly accessible, complete and document:
         for item in release_items:
             st.markdown(f"- [ ] {item}")
     st.markdown("#### Data package status")
+    if IS_DEMO:
+        st.caption("The files listed below are generated synthetic demo files, not audited research datasets.")
     status_rows=[]
     for label,path in [("5 bps daily returns",RETURN_FILES["5 bps"]),("10 bps daily returns",RETURN_FILES["10 bps"]),("20 bps daily returns",RETURN_FILES["20 bps"]),("30 bps daily returns",RETURN_FILES["30 bps"]),("Corrected metrics",METRICS_FILE),("Market regime data",REGIME_FILE),("Stock summary",STOCK_SUMMARY_FILE),("Stock daily returns",STOCK_DAILY_FILE)]:
         status_rows.append({"Dataset":label,"Status":"Available" if path.exists() else "Missing","Size (MB)":round(path.stat().st_size/1e6,2) if path.exists() else None})
     st.dataframe(pd.DataFrame(status_rows),width="stretch",hide_index=True)
 
 st.markdown("---")
-st.caption("FMP Quant Research Platform V14.1 · Transparency layer over the audited V4 backtest · Preserve the original source data and engine for reproducibility.")
+st.caption("FMP Quant Research Platform V15 · Separate public synthetic demo and local audited-research environment · V4 engine and audited source files remain unchanged.")
