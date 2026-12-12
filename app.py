@@ -6,9 +6,9 @@ import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
 
-# FMP Quant Research Platform V13
-# UX refinement only: glossary, chart guidance, metric definitions and stock search.
-# Presentation and derived visual analytics only. Audited source CSVs and V4 engine are read-only.
+# FMP Quant Research Platform V15
+# Public demo mode with synthetic data and separate local audited-research mode.
+# V4 engine and audited source files remain unchanged.
 st.set_page_config(page_title="FMP Quant Research | Research Platform", page_icon="📊", layout="wide", initial_sidebar_state="expanded")
 
 BASE = Path(__file__).resolve().parent
