@@ -14,15 +14,54 @@ st.set_page_config(page_title="FMP Quant Research | Research Platform", page_ico
 
 BASE = Path(__file__).resolve().parent
 
-# Research data stays outside Git. Set FMP_DATA_ROOT in the deployment secrets
-# to the directory made available by the approved private storage adapter.
+# Audited data is supplied as one approved archive in this private repository.
+# Extract only the three expected output folders at runtime; do not alter or
+# recompute any V4 research calculations. A separately mounted private data root
+# can still be supplied through FMP_DATA_ROOT when needed.
 _data_root_setting = os.environ.get("FMP_DATA_ROOT", "").strip()
 if not _data_root_setting:
     try:
         _data_root_setting = str(st.secrets.get("FMP_DATA_ROOT", "")).strip()
     except Exception:
         _data_root_setting = ""
-DATA_ROOT = Path(_data_root_setting).expanduser() if _data_root_setting else BASE
+
+if _data_root_setting:
+    DATA_ROOT = Path(_data_root_setting).expanduser()
+else:
+    DATA_ARCHIVE = BASE / "fmp_v17_audited_data.zip"
+    DATA_CACHE = BASE / ".fmp_v17_audited_data"
+    required_archive_files = [
+        DATA_CACHE / "05_Corrected_Analysis_Outputs" / "Corrected_TRI_Aligned_Daily_Returns_5bps.csv",
+        DATA_CACHE / "05_Corrected_Analysis_Outputs" / "TRI_Aligned_Daily_Returns_10bps.csv",
+        DATA_CACHE / "05_Corrected_Analysis_Outputs" / "Corrected_TRI_Aligned_Daily_Returns_20bps.csv",
+        DATA_CACHE / "05_Corrected_Analysis_Outputs" / "Corrected_TRI_Aligned_Daily_Returns_30bps.csv",
+        DATA_CACHE / "05_Corrected_Analysis_Outputs" / "Corrected_Cost_Sensitivity_Metrics.csv",
+        DATA_CACHE / "06_Audit_and_Quality_Reports" / "FMP_V4_Market_Regime_Analysis_10bps.csv",
+    ]
+    if DATA_ARCHIVE.exists() and not all(path.exists() for path in required_archive_files):
+        import zipfile
+        DATA_CACHE.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(DATA_ARCHIVE, "r") as archive:
+            allowed_roots = {
+                "05_Corrected_Analysis_Outputs/",
+                "06_Audit_and_Quality_Reports/",
+                "08_Stock_Attribution_Data/",
+            }
+            for member in archive.infolist():
+                normalized = member.filename.replace("\\", "/")
+                if not any(normalized.startswith(root) for root in allowed_roots):
+                    continue
+                target = (DATA_CACHE / normalized).resolve()
+                if DATA_CACHE.resolve() not in target.parents and target != DATA_CACHE.resolve():
+                    raise RuntimeError("Unsafe path detected in audited data archive.")
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(member) as source, target.open("wb") as destination:
+                        import shutil
+                        shutil.copyfileobj(source, destination)
+    DATA_ROOT = DATA_CACHE if DATA_ARCHIVE.exists() else BASE
 ANALYSIS = DATA_ROOT / "05_Corrected_Analysis_Outputs"
 AUDIT = DATA_ROOT / "06_Audit_and_Quality_Reports"
 STOCK = DATA_ROOT / "08_Stock_Attribution_Data"
